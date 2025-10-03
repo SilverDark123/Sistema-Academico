@@ -1,0 +1,72 @@
+services:
+  # Base de datos PostgreSQL
+  db:
+    image: postgres:17.6
+    container_name: postgres_academico
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: Admin
+      POSTGRES_DB: DB_Academico
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./BBDD:/docker-entrypoint-initdb.d
+    networks:
+      - academico_network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Backend FastAPI
+  backend:
+    build:
+      context: ./FastAPI
+      dockerfile: Dockerfile
+    container_name: fastapi_academico
+    restart: always
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql://postgres:Admin@db:5432/DB_Academico
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - academico_network
+    volumes:
+      - ./FastAPI:/app
+    command: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+
+  # Frontend React
+  frontend:
+    build:
+      context: ./React
+      dockerfile: Dockerfile
+    container_name: react_academico
+    restart: always
+    ports:
+      - "3000:3000"
+    environment:
+      - REACT_APP_API_URL=http://localhost:8000
+      - CHOKIDAR_USEPOLLING=true
+      - WATCHPACK_POLLING=true
+    depends_on:
+      - backend
+    networks:
+      - academico_network
+    volumes:
+      - ./React/academico-app/src:/app/src
+      - ./React/academico-app/public:/app/public
+    stdin_open: true
+    tty: true
+
+volumes:
+  postgres_data:
+
+networks:
+  academico_network:
+    driver: bridge
